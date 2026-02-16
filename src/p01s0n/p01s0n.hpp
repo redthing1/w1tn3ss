@@ -14,8 +14,9 @@ namespace p01s0n {
  * @brief Main entry point for p01s0n dynamic patching
  *
  * This function is called automatically when the library is loaded
- * via preload injection. It reads the P1LL_CURE environment variable
- * and applies the specified cure script to the current process.
+ * via preload injection. It discovers configuration in this order:
+ * 1) POISON_CURE environment variable, 2) p01s0n.conf, 3) auto-discovered cure script.
+ * If a script is found it is executed against the current process.
  *
  * @return 0 on success, non-zero on failure
  */

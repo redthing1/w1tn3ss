@@ -14,6 +14,7 @@ import platform
 import stat
 import subprocess
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Optional, Tuple, List, Dict, Any
 
@@ -167,6 +168,28 @@ class FileOperations:
             except Exception as e:
                 console.print(f"[red]sudo copy error: {e}[/red]")
                 return False
+
+    @staticmethod
+    def write_text_file(file_path: Path, content: str, use_elevation: bool = False) -> bool:
+        """cross-platform text write with optional elevation support"""
+        tmp_path: Optional[Path] = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", suffix=f".{file_path.name}.tmp", delete=False
+            ) as temp_file:
+                temp_file.write(content)
+                tmp_path = Path(temp_file.name)
+
+            return FileOperations.copy_file(tmp_path, file_path, use_elevation)
+        except Exception as e:
+            console.print(f"[red]write failed: {e}[/red]")
+            return False
+        finally:
+            if tmp_path and tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except Exception:
+                    pass
 
     @staticmethod
     def set_permissions(
@@ -446,6 +469,23 @@ class P01s0nManager:
 
         return p01s0n_target
 
+    @staticmethod
+    def write_config(
+        target_binary: Path, cure_script: Path, verbose_level: int, use_elevation: bool = False
+    ) -> Path:
+        """write p01s0n.conf next to target binary"""
+        config_path = target_binary.parent / "p01s0n.conf"
+        lines = [f"script={cure_script}"]
+
+        if verbose_level > 0:
+            lines.append(f"verbose={verbose_level}")
+
+        config_content = "\n".join(lines) + "\n"
+        if not FileOperations.write_text_file(config_path, config_content, use_elevation):
+            raise RuntimeError(f"failed to write {config_path}")
+
+        return config_path
+
 
 def setup_logging(verbose: int = 0):
     """setup logging based on verbosity level"""
@@ -696,6 +736,9 @@ def insert_poison(
     output_file: Optional[str] = typer.Option(
         None, "-o", "--output", help="output file path"
     ),
+    cure_script: Optional[str] = typer.Option(
+        None, "-c", "--cure", help="lua cure script path to write into p01s0n.conf"
+    ),
     poison_lib: Optional[str] = typer.Option(
         None,
         "-L",
@@ -710,6 +753,14 @@ def insert_poison(
     insert p01s0n dylib into import table of target binary
     """
     setup_logging(global_verbose)
+
+    resolved_cure_script: Optional[Path] = None
+    if cure_script:
+        resolved = Path(cure_script).expanduser()
+        if not resolved.exists():
+            console.print(f"[red]cure script not found: {cure_script}[/red]")
+            raise typer.Exit(1)
+        resolved_cure_script = resolved.resolve()
 
     # check platform
     if platform.system() != "Darwin":
@@ -740,6 +791,7 @@ def insert_poison(
             f"input: {input_path.name}\n"
             f"output: {output_path.name if output_path else 'in-place'}\n"
             f"poison lib: {dylib_name}\n"
+            f"cure config: {resolved_cure_script.name if resolved_cure_script else 'disabled'}\n"
             f"method: import table modification + dylib deployment"
         )
     )
@@ -809,6 +861,7 @@ def insert_poison(
         raise typer.Exit(1)
 
     # deploy dylib next to target binary
+    deployed_config_path: Optional[Path] = None
     try:
         if use_custom_lib:
             # deploy custom dylib
@@ -823,8 +876,15 @@ def insert_poison(
             deployed_dylib = P01s0nManager.deploy_p01s0n(target_file, global_sudo)
 
         console.print(f"[green]✓ deployed dylib: {deployed_dylib.name}[/green]")
+
+        if resolved_cure_script:
+            config_path = P01s0nManager.write_config(
+                target_file, resolved_cure_script, global_verbose, global_sudo
+            )
+            console.print(f"[green]✓ wrote config: {config_path.name}[/green]")
+            deployed_config_path = config_path
     except Exception as e:
-        console.print(f"[red]failed to deploy dylib: {e}[/red]")
+        console.print(f"[red]insert-poison deployment failed: {e}[/red]")
         raise typer.Exit(1)
 
     # codesign if needed
@@ -841,6 +901,10 @@ def insert_poison(
     console.print(
         f"[dim]note: binary now loads {dylib_name} from {dylib_import_path}[/dim]"
     )
+    if deployed_config_path:
+        console.print(
+            f"[dim]note: p01s0n.conf written at: {deployed_config_path}[/dim]"
+        )
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ if(WITNESS_SCRIPT)
     # build as shared library for injection
     w1_add_shared_library(p01s0n
         p01s0n.cpp
+        p01s0n_config.cpp
         p01s0n.hpp
     )
     add_library(w1::p01s0n ALIAS p01s0n)
