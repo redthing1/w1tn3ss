@@ -29,24 +29,23 @@ some typical commands:
 
 ## using `d0ct0r.py`
 
-`scripts/d0ct0r.py` is a smart wrapper around `p1llx` to makes static patching safer.it manages backups, preserves permissions, and handles macOS codesigning.
+`scripts/d0ct0r.py` wraps `p1llx` and `w1tool`.
 
-### `auto-cure` (smart static patching)
+for `.app` targets, `bundle-hidden` stores artifacts under `Contents/Resources/.d0ct0r/`.
 
-- detect binary, backup to `<original>.d0ct0r.bak`
-- patch the binary
-- ad-hoc codesign on macos
-
+static patch:
 ```sh
-./scripts/d0ct0r.py -vvv -c ./cure_script.js -i ./target_binary
+./scripts/d0ct0r.py auto-cure -c ./cure_script.js -i ./target_binary
 ```
 
-### `insert-poison`
-
-insert a dynamic binary load (defaulting to `p01s0n`) in the binary's imports, then resign the binary.
-
+dynamic patch:
 ```sh
-./scripts/d0ct0r.py -v insert-poison -i ./target_binary
+./scripts/d0ct0r.py insert-poison -i ./target_binary -c ./cure_script.js
+```
+
+final bundle config file mode:
+```sh
+./scripts/d0ct0r.py insert-poison -i ./MyApp.app/Contents/MacOS/MyApp -c ./cure_script.js --config-mode file
 ```
 
 ## script contract
