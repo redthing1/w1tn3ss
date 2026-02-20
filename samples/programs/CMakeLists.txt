@@ -124,10 +124,7 @@ set(sample_targets
 )
 
 list(APPEND sample_targets
-    instraware_qbdi_rai
-    instraware_qbdi_stack
-    instraware_qbdi_smc
-    instraware_qbdi_fault
+    instraware_qbdi_suite
 )
 
 if(WITNESS_SCRIPT)
